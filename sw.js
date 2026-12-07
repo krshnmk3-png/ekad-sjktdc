@@ -1,8 +1,8 @@
-/* Service worker — e-Kad Kemajuan Murid SJKT Desa Cempaka
-   Halaman: rangkaian dahulu (data terkini), cache jika luar talian.
-   Fail lain: cache dahulu. Tukar VERSION apabila ikon/manifest berubah. */
-const VERSION = 'ekad-v1';
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+/* Service worker — e-Kad Kemajuan Murid SJKT Desa Cempaka (v2)
+   Fail laman: rangkaian dahulu (sentiasa versi terkini), cache jika luar talian.
+   Fon: cache dahulu. Data murid TIDAK disimpan dalam cache (diambil terus dari pangkalan data). */
+const VERSION = 'ekad-v2';
+const CORE = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -14,23 +14,18 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (req.mode === 'navigate' || (url.origin === location.origin && /\/(index\.html)?$/.test(url.pathname))) {
+  if (url.origin === location.origin) {
     e.respondWith(
       fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(VERSION).then(c => c.put('./index.html', copy));
+        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req.mode === 'navigate' ? './index.html' : req, copy)); }
         return res;
-      }).catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
+      }).catch(() => caches.match(req.mode === 'navigate' ? './index.html' : req, {ignoreSearch: true}).then(r => r || caches.match('./')))
     );
     return;
   }
-  e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok && (url.origin === location.origin || url.hostname.endsWith('gstatic.com') || url.hostname.endsWith('googleapis.com'))) {
-        const copy = res.clone();
-        caches.open(VERSION).then(c => c.put(req, copy));
-      }
-      return res;
-    }).catch(() => hit))
-  );
+  if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res;
+    })));
+  }
 });
